@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生活科技互動模擬器 v2：自動感應路燈與繼電器原理</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #0f172a;
+    --subtext: #475569;
+    --low-v: #0284c7;
+    --low-v-light: #e0f2fe;
+    --high-v: #dc2626;
+    --high-v-light: #fee2e2;
+    --amber: #d97706;
+    --amber-light: #fef3c7;
+    --border: #cbd5e1;
+  }
+  * { box-sizing: border-box; font-family: "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  body {
+    margin: 0; padding: 18px; background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .container { max-width: 1180px; width: 100%; }
+
+  /* Header */
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #fff; padding: 18px 24px; border-radius: 16px; margin-bottom: 18px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  }
+  header h1 { margin: 0 0 4px; font-size: 1.5rem; letter-spacing: 0.5px; }
+  header p { margin: 0; color: #94a3b8; font-size: 0.92rem; }
+  .header-tag {
+    background: rgba(56, 189, 248, 0.18); border: 1px solid #38bdf8; color: #7dd3fc;
+    padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: bold;
+  }
+
+  /* Main Layout */
+  .top-grid {
+    display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; margin-bottom: 18px;
+  }
+  .bottom-grid {
+    display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px;
+  }
+  @media (max-width: 960px) {
+    .top-grid, .bottom-grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--card); border-radius: 16px; padding: 18px 20px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); border: 1px solid #e2e8f0;
+  }
+  .card h2 {
+    margin: 0 0 14px; font-size: 1.12rem; color: #0f172a;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 2px solid #f1f5f9; padding-bottom: 10px;
+  }
+
+  /* Realistic Simulation Canvas */
+  .sim-canvas {
+    width: 100%; background: #0b1120; border-radius: 12px; overflow: hidden;
+    border: 1px solid #334155; box-shadow: inset 0 2px 10px rgba(0,0,0,0.5);
+  }
+  svg { width: 100%; height: auto; display: block; }
+
+  /* Controls */
+  .control-panel {
+    background: #f8fafc; border: 1px solid var(--border); border-radius: 12px;
+    padding: 15px; margin-bottom: 14px;
+  }
+  .slider-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: bold; margin-bottom: 10px; font-size: 0.98rem;
+  }
+  input[type="range"] {
+    width: 100%; cursor: pointer; accent-color: #f59e0b; height: 9px; border-radius: 5px;
+  }
+  .btn-group { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .btn-group button {
+    padding: 9px 6px; border: 1.5px solid var(--border); border-radius: 9px;
+    background: #fff; cursor: pointer; font-weight: bold; font-size: 0.88rem;
+    transition: all 0.15s; color: #334155;
+  }
+  .btn-group button:hover { background: #f1f5f9; }
+  .btn-group button.active-day { background: #fef3c7; border-color: #f59e0b; color: #b45309; }
+  .btn-group button.active-dusk { background: #e0e7ff; border-color: #6366f1; color: #4338ca; }
+  .btn-group button.active-night { background: #1e293b; border-color: #0f172a; color: #f8fafc; }
+
+  /* Live Telemetry */
+  .telemetry { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
+  .tele-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 13px; border-radius: 9px; background: #f8fafc;
+    border-left: 5px solid #94a3b8; font-size: 0.92rem;
+  }
+  .tele-row.low { border-left-color: var(--low-v); background: #f0f9ff; }
+  .tele-row.high { border-left-color: var(--high-v); background: #fef2f2; }
+  .tele-row.mech { border-left-color: #f59e0b; background: #fffbeb; }
+
+  .pill {
+    padding: 4px 10px; border-radius: 999px; font-weight: bold; font-size: 0.82rem;
+    background: #e2e8f0; color: #334155;
+  }
+  .pill.blue { background: #0284c7; color: #fff; }
+  .pill.red { background: #dc2626; color: #fff; }
+  .pill.amber { background: #d97706; color: #fff; }
+  .pill.gray { background: #64748b; color: #fff; }
+
+  /* Tabs for Teaching Guide */
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+  .tab-btn {
+    padding: 7px 14px; border: none; border-radius: 8px; background: #f1f5f9;
+    color: #475569; font-weight: bold; cursor: pointer; font-size: 0.9rem; transition: 0.15s;
+  }
+  .tab-btn.active { background: #0f172a; color: #fff; }
+  .tab-content { display: none; font-size: 0.93rem; line-height: 1.65; color: #334155; }
+  .tab-content.active { display: block; }
+  .tab-content h3 { margin: 0 0 8px; font-size: 1rem; color: #0f172a; }
+  .tab-content ul { margin: 6px 0 0; padding-left: 20px; }
+  .tab-content li { margin-bottom: 6px; }
+
+  /* Pinout Interactive Table */
+  .pin-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 10px; }
+  .pin-table th, .pin-table td {
+    border: 1px solid #e2e8f0; padding: 7px 9px; text-align: left;
+  }
+  .pin-table th { background: #f8fafc; color: #0f172a; }
+  .pin-badge {
+    display: inline-block; padding: 2px 7px; border-radius: 5px; font-weight: bold; font-size: 0.8rem;
+  }
+
+  /* Quiz Box */
+  .quiz-box {
+    background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 10px; padding: 12px 14px;
+  }
+  .quiz-q { font-weight: bold; color: #166534; margin-bottom: 8px; font-size: 0.93rem; }
+  .quiz-opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .quiz-opts button {
+    padding: 6px 12px; border-radius: 7px; border: 1px solid #4ade80;
+    background: #fff; cursor: pointer; font-weight: bold; color: #15803d; font-size: 0.85rem;
+  }
+  .quiz-opts button:hover { background: #dcfce7; }
+  .quiz-ans { margin-top: 8px; font-size: 0.88rem; color: #14532d; display: none; font-weight: 500; }
+
+  /* Animations */
+  @keyframes flowAnim { to { stroke-dashoffset: -24; } }
+  .wire-low-on {
+    stroke: #38bdf8; stroke-width: 4; stroke-dasharray: 8 4;
+    animation: flowAnim 0.65s linear infinite;
+  }
+  .wire-high-on {
+    stroke: #f87171; stroke-width: 4.5; stroke-dasharray: 8 4;
+    animation: flowAnim 0.45s linear infinite;
+  }
+  .wire-off { stroke: #475569; stroke-width: 3; }
+
+  @keyframes pulseMag {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 1; }
+  }
+  .mag-active { animation: pulseMag 1s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div>
+      <h1>💡 自動感應路燈：繼電器「以小控大」擬真教學模擬器</h1>
+      <p>國中生活科技｜電與控制：認識電磁繼電器構造、實體五腳位對照與自動控制原理</p>
+    </div>
+    <div class="header-tag">可離線單機版 v2.0</div>
+  </header>
+
+  <!-- TOP SECTION: Realistic Scene & Circuit + Live Controls -->
+  <div class="top-grid">
+    <!-- Left: Realistic Scene + Cutaway Relay Circuit -->
+    <div class="card">
+      <h2>
+        <span>🏙️ 街道路燈實景與繼電器剖面電路</span>
+        <span style="font-size:0.82rem; color:#64748b; font-weight:normal;">觀察光線變化與機械接點動作</span>
+      </h2>
+      <div class="sim-canvas">
+        <svg viewBox="0 0 680 460" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- Sky Gradients -->
+            <linearGradient id="skyDay" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0284c7"/>
+              <stop offset="100%" stop-color="#7dd3fc"/>
+            </linearGradient>
+            <linearGradient id="skyDusk" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#312e81"/>
+              <stop offset="60%" stop-color="#9d174d"/>
+              <stop offset="100%" stop-color="#f59e0b"/>
+            </linearGradient>
+            <linearGradient id="skyNight" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#020617"/>
+              <stop offset="100%" stop-color="#1e293b"/>
+            </linearGradient>
+
+            <!-- Streetlight Cone Glow -->
+            <radialGradient id="lightCone" cx="0.5" cy="0.1" r="0.85">
+              <stop offset="0%" stop-color="#fef08a" stop-opacity="0.85"/>
+              <stop offset="55%" stop-color="#fde047" stop-opacity="0.28"/>
+              <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+            </radialGradient>
+
+            <!-- Copper Coil Gradient -->
+            <linearGradient id="copperGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#b45309"/>
+              <stop offset="50%" stop-color="#f59e0b"/>
+              <stop offset="100%" stop-color="#92400e"/>
+            </linearGradient>
+          </defs>
+
+          <!-- ================= 1. TOP REALISTIC STREET SCENE ================= -->
+          <rect id="scene-sky" x="12" y="12" width="656" height="148" rx="10" fill="url(#skyDay)"/>
+
+          <!-- Stars (Night only) -->
+          <g id="scene-stars" opacity="0">
+            <circle cx="80" cy="35" r="1.5" fill="#fff"/>
+            <circle cx="145" cy="52" r="2" fill="#fef08a"/>
+            <circle cx="220" cy="28" r="1.5" fill="#fff"/>
+            <circle cx="310" cy="45" r="1.8" fill="#fff"/>
+            <circle cx="410" cy="30" r="1.5" fill="#fef08a"/>
+            <circle cx="480" cy="55" r="2" fill="#fff"/>
+          </g>
+
+          <!-- Sun / Moon -->
+          <circle id="celestial-body" cx="72" cy="52" r="22" fill="#fde047"/>
+          <circle id="sun-halo" cx="72" cy="52" r="30" fill="#fef08a" opacity="0.35"/>
+
+          <!-- Sunbeams hitting LDR sensor -->
+          <g id="sun-rays" opacity="0.85">
+            <line x1="95" y1="68" x2="178" y2="118" stroke="#fef08a" stroke-width="2.5" stroke-dasharray="5 4"/>
+            <line x1="88" y1="76" x2="170" y2="126" stroke="#fef08a" stroke-width="2.5" stroke-dasharray="5 4"/>
+            <text x="115" y="82" fill="#fef9c3" font-size="11" font-weight="bold" transform="rotate(28 115,82)">光線照射</text>
+          </g>
+
+          <!-- Distant City Silhouette -->
+          <path d="M 12 135 L 12 95 L 45 95 L 45 110 L 85 110 L 85 82 L 130 82 L 130 115 L 250 115 L 250 88 L 300 88 L 300 105 L 360 105 L 360 75 L 415 75 L 415 115 L 668 115 L 668 135 Z" fill="#0f172a" opacity="0.45"/>
+
+          <!-- Asphalt Road -->
+          <rect x="12" y="132" width="656" height="28" rx="4" fill="#1e293b"/>
+          <line x1="30" y1="146" x2="650" y2="146" stroke="#94a3b8" stroke-width="2" stroke-dasharray="16 14"/>
+
+          <!-- Control Box on Roadside (Houses LDR & Relay) -->
+          <rect x="165" y="106" width="54" height="36" rx="4" fill="#334155" stroke="#94a3b8" stroke-width="1.5"/>
+          <circle cx="182" cy="118" r="6" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="1.5"/>
+          <text x="192" y="135" fill="#e2e8f0" font-size="9" text-anchor="middle">感測控制箱</text>
+
+          <!-- Realistic Streetlight Pole -->
+          <path d="M 565 142 L 565 38 Q 565 26 550 26 L 515 26" stroke="#475569" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <rect x="558" y="128" width="14" height="16" rx="2" fill="#334155"/>
+          <!-- Lamp Fixture -->
+          <path d="M 498 26 L 528 26 L 523 34 L 503 34 Z" fill="#1e293b" stroke="#94a3b8" stroke-width="1"/>
+          <!-- Lamp Light Cone -->
+          <polygon id="street-light-cone" points="503,34 523,34 575,148 450,148" fill="url(#lightCone)" opacity="0"/>
+          <ellipse id="street-bulb" cx="513" cy="34" rx="9" ry="4" fill="#64748b"/>
+
+          <!-- Scene Status Banner -->
+          <rect x="242" y="22" width="235" height="46" rx="8" fill="rgba(15, 23, 42, 0.78)" stroke="rgba(255,255,255,0.2)"/>
+          <text id="banner-title" x="360" y="41" fill="#f8fafc" font-size="13" font-weight="bold" text-anchor="middle">☀️ 白天模式（光敏電阻照光）</text>
+          <text id="banner-sub" x="360" y="58" fill="#7dd3fc" font-size="11" text-anchor="middle">控制線圈通電吸住 → 路燈自動熄滅</text>
+
+          <!-- ================= 2. BOTTOM CUTAWAY CIRCUIT DIAGRAM ================= -->
+          <!-- Left Zone: Low Voltage Control Circuit (DC 5V) -->
+          <rect x="12" y="172" width="248" height="276" rx="10" fill="#0c4a6e" fill-opacity="0.28" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="6 4"/>
+          <text x="24" y="193" fill="#38bdf8" font-size="13" font-weight="bold">① 控制端：安全低壓迴路 (DC 5V)</text>
+
+          <!-- Right Zone: High Voltage Load Circuit (AC 110V) -->
+          <rect x="420" y="172" width="248" height="276" rx="10" fill="#7f1d1d" fill-opacity="0.28" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6 4"/>
+          <text x="432" y="193" fill="#fca5a5" font-size="13" font-weight="bold">② 負載端：高壓供電迴路 (AC 110V)</text>
+
+          <!-- Center: Cutaway Relay Module -->
+          <rect x="235" y="182" width="210" height="256" rx="12" fill="#1e293b" stroke="#f59e0b" stroke-width="2.5"/>
+          <rect x="235" y="182" width="210" height="32" rx="10" fill="#b45309"/>
+          <text x="340" y="203" fill="#fff" font-size="13" font-weight="bold" text-anchor="middle">電磁繼電器內部剖面 (Relay)</text>
+          <text x="340" y="228" fill="#94a3b8" font-size="10.5" text-anchor="middle">中間空氣與絕緣體隔離，高低壓不互通</text>
+
+          <!-- Low Voltage Wires -->
+          <path id="w-low-1" d="M 68 275 L 68 232 L 122 232" fill="none" class="wire-low-on"/>
+          <path id="w-low-2" d="M 188 232 L 265 232 L 265 268" fill="none" class="wire-low-on"/>
+          <path id="w-low-3" d="M 265 368 L 265 415 L 68 415 L 68 345" fill="none" class="wire-low-on"/>
+
+          <!-- DC 5V Power Supply -->
+          <rect x="33" y="275" width="70" height="70" rx="8" fill="#0369a1" stroke="#38bdf8" stroke-width="2"/>
+          <text x="68" y="303" fill="#fff" font-size="13" font-weight="bold" text-anchor="middle">DC 5V</text>
+          <text x="68" y="321" fill="#bae6fd" font-size="10" text-anchor="middle">直流控制電源</text>
+          <text x="68" y="335" fill="#7dd3fc" font-size="9.5" text-anchor="middle">(安全不觸電)</text>
+
+          <!-- Photoresistor (LDR) Component -->
+          <rect x="122" y="212" width="66" height="40" rx="7" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+          <path d="M 132 232 L 140 225 L 148 239 L 156 225 L 164 239 L 172 225 L 178 232" stroke="#38bdf8" stroke-width="2" fill="none"/>
+          <text x="155" y="266" fill="#e0f2fe" font-size="11" font-weight="bold" text-anchor="middle">光敏電阻 (LDR)</text>
+          <text id="ldr-ohm-text" x="155" y="280" fill="#38bdf8" font-size="10" text-anchor="middle">照光：電阻小 (導通)</text>
+
+          <!-- Relay Pin Markers (85 & 86) -->
+          <circle cx="265" cy="252" r="5" fill="#38bdf8"/>
+          <text x="252" y="250" fill="#7dd3fc" font-size="10" font-weight="bold" text-anchor="end">腳位85</text>
+          <circle cx="265" cy="385" r="5" fill="#38bdf8"/>
+          <text x="252" y="395" fill="#7dd3fc" font-size="10" font-weight="bold" text-anchor="end">腳位86</text>
+
+          <!-- Electromagnet Iron Core & Copper Coil -->
+          <rect x="275" y="268" width="24" height="100" rx="3" fill="#64748b" stroke="#cbd5e1" stroke-width="1.5"/>
+          <rect x="271" y="278" width="32" height="80" rx="4" fill="url(#copperGrad)" stroke="#fef3c7" stroke-width="1"/>
+          <line x1="271" y1="290" x2="303" y2="290" stroke="#78350f" stroke-width="2"/>
+          <line x1="271" y1="302" x2="303" y2="302" stroke="#78350f" stroke-width="2"/>
+          <line x1="271" y1="314" x2="303" y2="314" stroke="#78350f" stroke-width="2"/>
+          <line x1="271" y1="326" x2="303" y2="326" stroke="#78350f" stroke-width="2"/>
+          <line x1="271" y1="338" x2="303" y2="338" stroke="#78350f" stroke-width="2"/>
+          <line x1="271" y1="350" x2="303" y2="350" stroke="#78350f" stroke-width="2"/>
+          <text x="287" y="382" fill="#fde68a" font-size="10.5" font-weight="bold" text-anchor="middle">電磁鐵線圈</text>
+
+          <!-- Magnetic Field Force Lines -->
+          <g id="mag-field" class="mag-active">
+            <path d="M 308 295 Q 322 318 308 341" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+            <path d="M 317 288 Q 335 318 317 348" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+            <text x="325" y="276" fill="#fbbf24" font-size="10.5" font-weight="bold" text-anchor="middle">磁力吸住!</text>
+          </g>
+
+          <!-- Return Spring (Pulls blade right when unpowered) -->
+          <path id="return-spring" d="M 366 325 L 374 321 L 382 329 L 390 321 L 398 329 L 406 325" stroke="#94a3b8" stroke-width="2" fill="none"/>
+          <text x="388" y="341" fill="#94a3b8" font-size="9.5" text-anchor="middle">復歸彈簧</text>
+
+          <!-- Relay Switch Contacts: COM (30), NC (87a), NO (87) -->
+          <!-- NC (87a) Left -->
+          <circle cx="348" cy="260" r="5.5" fill="#38bdf8"/>
+          <text x="348" y="248" fill="#7dd3fc" font-size="10" font-weight="bold" text-anchor="middle">NC (87a)</text>
+
+          <!-- NO (87) Right -->
+          <circle cx="398" cy="260" r="5.5" fill="#ef4444"/>
+          <text x="398" y="248" fill="#fca5a5" font-size="10" font-weight="bold" text-anchor="middle">NO (87)</text>
+
+          <!-- COM (30) Bottom Pivot -->
+          <circle cx="373" cy="365" r="6" fill="#f8fafc"/>
+          <text x="373" y="384" fill="#f8fafc" font-size="10" font-weight="bold" text-anchor="middle">COM (30)</text>
+
+          <!-- Moving Metal Armature Blade -->
+          <line id="armature-blade" x1="373" y1="365" x2="348" y2="260" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
+
+          <!-- High Voltage Wires -->
+          <!-- AC 110V to COM (30) -->
+          <path id="w-high-1" d="M 605 345 L 605 415 L 373 415 L 373 371" fill="none" class="wire-off"/>
+          <!-- NO (87) to Streetlight Load -->
+          <path id="w-high-2" d="M 398 260 L 398 222 L 605 222 L 605 268" fill="none" class="wire-off"/>
+
+          <!-- AC 110V Power Source -->
+          <rect x="565" y="345" width="80" height="58" rx="8" fill="#991b1b" stroke="#f87171" stroke-width="2"/>
+          <text x="605" y="370" fill="#fff" font-size="13" font-weight="bold" text-anchor="middle">AC 110V</text>
+          <text x="605" y="388" fill="#fecaca" font-size="10" text-anchor="middle">市電高壓電源</text>
+
+          <!-- High-Power Lamp Representation -->
+          <circle id="circuit-lamp-halo" cx="605" cy="285" r="32" fill="#fef08a" opacity="0"/>
+          <circle id="circuit-lamp-bulb" cx="605" cy="285" r="19" fill="#334155" stroke="#cbd5e1" stroke-width="2"/>
+          <path d="M 598 285 L 602 278 L 608 292 L 612 285" stroke="#94a3b8" stroke-width="2" fill="none"/>
+          <text x="605" y="318" fill="#f8fafc" font-size="11" font-weight="bold" text-anchor="middle">高功率路燈負載</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Right: Interactive Control & Telemetry -->
+    <div class="card">
+      <h2>
+        <span>🎛️ 課堂互動控制台</span>
+        <span style="font-size:0.82rem; color:#0284c7;">拖動滑桿或點擊時段</span>
+      </h2>
+
+      <div class="control-panel">
+        <div class="slider-row">
+          <span>🌤️ 環境光照強度：</span>
+          <span id="lux-display" style="color:#d97706;">85%（白天陽光充足）</span>
+        </div>
+        <input type="range" id="lux-slider" min="0" max="100" value="85">
+        <div class="btn-group">
+          <button id="btn-day" class="active-day" onclick="setLux(85)">☀️ 白天 (85%)</button>
+          <button id="btn-dusk" onclick="setLux(48)">🌆 黃昏臨界 (48%)</button>
+          <button id="btn-night" onclick="setLux(10)">🌙 深夜 (10%)</button>
+        </div>
+      </div>
+
+      <div class="telemetry">
+        <div class="tele-row low">
+          <span><strong>步驟 1：</strong>光敏電阻與 5V 線圈</span>
+          <span id="status-coil" class="pill blue">通電（電磁鐵有磁力）</span>
+        </div>
+        <div class="tele-row mech">
+          <span><strong>步驟 2：</strong>繼電器內部金屬接點</span>
+          <span id="status-contact" class="pill amber">吸向左側 NC（路燈斷路）</span>
+        </div>
+        <div class="tele-row high">
+          <span><strong>步驟 3：</strong>110V 路燈供電狀態</span>
+          <span id="status-lamp" class="pill gray">熄滅（省電待機中）</span>
+        </div>
+      </div>
+
+      <!-- Classroom Quick Quiz -->
+      <div class="quiz-box">
+        <div class="quiz-q">🙋‍♂️ 隨堂動動腦：如果繼電器的「電磁鐵線圈」突然斷線故障了，路燈會變成怎樣？</div>
+        <div class="quiz-opts">
+          <button onclick="checkQuiz(1)">A. 永遠不會亮</button>
+          <button onclick="checkQuiz(2)">B. 連白天都會一直亮著</button>
+          <button onclick="checkQuiz(3)">C. 沒有影響</button>
+        </div>
+        <div id="quiz-feedback" class="quiz-ans"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SECTION: Physical Pinout Diagram & Teaching Guide -->
+  <div class="bottom-grid">
+    <!-- Left: Physical 5-Pin Relay Diagram -->
+    <div class="card">
+      <h2>
+        <span>🔌 繼電器實體腳位圖（5 腳單刀雙擲 SPDT）</span>
+        <span style="font-size:0.8rem; color:#64748b;">常見藍色/黑色方塊</span>
+      </h2>
+      <div style="display:grid; grid-template-columns: 1fr 1.15fr; gap:12px; align-items:center;">
+        <!-- SVG Physical Relay & Bottom Pinout -->
+        <svg viewBox="0 0 260 235" xmlns="http://www.w3.org/2000/svg" style="background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">
+          <!-- 3D-like Relay Cube Top -->
+          <rect x="25" y="14" width="95" height="72" rx="6" fill="#0284c7" stroke="#0369a1" stroke-width="2"/>
+          <text x="72" y="38" fill="#fff" font-size="11" font-weight="bold" text-anchor="middle">RELAY 5V</text>
+          <text x="72" y="54" fill="#e0f2fe" font-size="9" text-anchor="middle">10A 250VAC</text>
+          <text x="72" y="72" fill="#bae6fd" font-size="8.5" text-anchor="middle">實體外觀示意</text>
+
+          <!-- Bottom Pinout View -->
+          <rect x="135" y="14" width="110" height="125" rx="8" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+          <text x="190" y="32" fill="#94a3b8" font-size="9.5" font-weight="bold" text-anchor="middle">底部 5 支金屬腳位</text>
+
+          <!-- Left Pins: 85, COM(30), 86 -->
+          <rect x="150" y="45" width="14" height="6" rx="1" fill="#38bdf8"/>
+          <text x="157" y="42" fill="#7dd3fc" font-size="9" font-weight="bold" text-anchor="middle">85</text>
+
+          <rect x="148" y="78" width="16" height="6" rx="1" fill="#f8fafc"/>
+          <text x="156" y="74" fill="#fff" font-size="9" font-weight="bold" text-anchor="middle">COM</text>
+
+          <rect x="150" y="112" width="14" height="6" rx="1" fill="#38bdf8"/>
+          <text x="157" y="128" fill="#7dd3fc" font-size="9" font-weight="bold" text-anchor="middle">86</text>
+
+          <!-- Right Pins: NO(87), NC(87a) -->
+          <rect x="216" y="45" width="14" height="6" rx="1" fill="#f87171"/>
+          <text x="223" y="42" fill="#fca5a5" font-size="9" font-weight="bold" text-anchor="middle">NO</text>
+
+          <rect x="216" y="112" width="14" height="6" rx="1" fill="#38bdf8"/>
+          <text x="223" y="128" fill="#7dd3fc" font-size="9" font-weight="bold" text-anchor="middle">NC</text>
+
+          <!-- Internal schematic lines on bottom view -->
+          <rect x="174" y="64" width="14" height="34" rx="2" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+          <line x1="157" y1="51" x2="181" y2="64" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="2 2"/>
+          <line x1="157" y1="112" x2="181" y2="98" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="2 2"/>
+          <line x1="164" y1="81" x2="216" y2="115" stroke="#f8fafc" stroke-width="2"/>
+
+          <!-- Summary Note at Bottom -->
+          <rect x="15" y="150" width="230" height="72" rx="7" fill="#fffbeb" stroke="#fde68a"/>
+          <text x="25" y="169" fill="#92400e" font-size="10.5" font-weight="bold">💡 認腳位口訣（三隻腳一排、兩隻腳一排）：</text>
+          <text x="25" y="186" fill="#78350f" font-size="10">• 三隻腳那排：上下兩隻是線圈，中間是 COM</text>
+          <text x="25" y="202" fill="#78350f" font-size="10">• 兩隻腳那排：分別是常開(NO)與常閉(NC)</text>
+          <text x="25" y="217" fill="#b45309" font-size="9.5">※ 實作時可用三用電表歐姆檔測量線圈阻值確認！</text>
+        </svg>
+
+        <!-- Pinout Explanation Table -->
+        <div>
+          <table class="pin-table">
+            <thead>
+              <tr>
+                <th>腳位名稱</th>
+                <th>功能說明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pin-badge" style="background:#e0f2fe; color:#0369a1;">85 / 86 線圈腳</span></td>
+                <td>接<strong>低壓控制端 (5V)</strong>。通電時產生磁力吸動開關。</td>
+              </tr>
+              <tr>
+                <td><span class="pin-badge" style="background:#f1f5f9; color:#0f172a;">COM (30) 共同腳</span></td>
+                <td>開關的<strong>活動轉軸</strong>，接高壓電源火線進線。</td>
+              </tr>
+              <tr>
+                <td><span class="pin-badge" style="background:#e0f2fe; color:#0369a1;">NC (87a) 常閉腳</span></td>
+                <td>線圈<strong>沒通電</strong>時，預設與 COM 接通的接點。</td>
+              </tr>
+              <tr>
+                <td><span class="pin-badge" style="background:#fee2e2; color:#b91c1c;">NO (87) 常開腳</span></td>
+                <td>線圈<strong>沒通電</strong>時斷開；本路燈將負載接在此腳。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Structured Teaching & Operation Guide -->
+    <div class="card">
+      <h2>
+        <span>📖 教師講解與學生操作說明</span>
+        <span style="font-size:0.8rem; color:#64748b;">點擊分頁切換講解重點</span>
+      </h2>
+
+      <div class="tabs">
+        <button class="tab-btn active" onclick="openTab(event, 'tab-role')">1. 繼電器的作用</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-how')">2. 操作互動步驟</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-teach')">3. 課堂講解引導</button>
+      </div>
+
+      <div id="tab-role" class="tab-content active">
+        <h3>為什麼不直接用光敏電阻控制路燈，而要加「繼電器」？</h3>
+        <ul>
+          <li><strong>作用一｜以小控大（功率放大）：</strong>光敏電阻與感測晶片只能承受極小的電流（約幾毫安培）；路燈卻需要 110V/220V 大電流。繼電器就像「力氣很大的機器人手指」，用 5V 小電流就能幫忙按下 110V 大開關。</li>
+          <li><strong>作用二｜高低壓安全隔離：</strong>繼電器內部靠<strong>「磁力」隔空推動</strong>金屬彈片，左右兩側電線完全不接觸，防止高壓電逆流燒毀感測器或造成人員觸電。</li>
+          <li><strong>生活常見應用：</strong>冷氣壓縮機啟動、汽車方向燈閃爍器、洗衣機馬達正反轉、智慧家庭遠端插座。</li>
+        </ul>
+      </div>
+
+      <div id="tab-how" class="tab-content">
+        <h3>模擬器互動操作步驟</h3>
+        <ul>
+          <li><strong>步驟 1（觀察白天狀態）：</strong>點擊 <code>☀️ 白天 (85%)</code>，觀察陽光照射在路邊控制箱的光敏電阻上，左側藍色 5V 迴路導通，電磁鐵產生磁力將金屬片吸向左邊（NC），右側 110V 路燈保持熄滅。</li>
+          <li><strong>步驟 2（模擬天色漸暗）：</strong>緩慢向左拖動「環境光照強度」滑桿至 <strong>50% 以下</strong>，觀察光敏電阻阻值變大、5V 電流中斷。</li>
+          <li><strong>步驟 3（觀察夜晚自動亮燈）：</strong>線圈失去磁力瞬間，<strong>復歸彈簧</strong>將金屬片彈向右側 <code>NO (87)</code> 接點，紅色 110V 迴路接通，路燈自動點亮！</li>
+        </ul>
+      </div>
+
+      <div id="tab-teach" class="tab-content">
+        <h3>給老師的課堂提問與引導技巧</h3>
+        <ul>
+          <li><strong>破題生活連結：</strong>先問學生「每天放學天黑時，學校門口或街道的路燈是誰去按開關的？」引出自動感測與控制概念。</li>
+          <li><strong>破除常見迷思：</strong>很多學生以為「天黑時光敏電阻導電、線圈通電才開燈」。可指著模擬器引導學生發現：本電路設計成<strong>白天線圈通電吸住（斷開路燈）、天黑線圈斷電彈回（接通路燈）</strong>，優點是萬一控制線圈故障斷線，路燈會保持亮起以維護夜間交通安全（Fail-Safe 安全失效設計）。</li>
+          <li><strong>延伸實作銜接：</strong>講解完實體五腳位後，即可讓學生在麵包板或 Tinkercad 上搭配三用電表蜂鳴檔測試 COM 與 NC/NO 的導通關係。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const luxSlider = document.getElementById('lux-slider');
+  const luxDisplay = document.getElementById('lux-display');
+  const btnDay = document.getElementById('btn-day');
+  const btnDusk = document.getElementById('btn-dusk');
+  const btnNight = document.getElementById('btn-night');
+
+  // Scene elements
+  const sceneSky = document.getElementById('scene-sky');
+  const sceneStars = document.getElementById('scene-stars');
+  const celestialBody = document.getElementById('celestial-body');
+  const sunHalo = document.getElementById('sun-halo');
+  const sunRays = document.getElementById('sun-rays');
+  const streetLightCone = document.getElementById('street-light-cone');
+  const streetBulb = document.getElementById('street-bulb');
+  const bannerTitle = document.getElementById('banner-title');
+  const bannerSub = document.getElementById('banner-sub');
+
+  // Circuit elements
+  const wLow1 = document.getElementById('w-low-1');
+  const wLow2 = document.getElementById('w-low-2');
+  const wLow3 = document.getElementById('w-low-3');
+  const ldrOhmText = document.getElementById('ldr-ohm-text');
+  const magField = document.getElementById('mag-field');
+  const armatureBlade = document.getElementById('armature-blade');
+  const wHigh1 = document.getElementById('w-high-1');
+  const wHigh2 = document.getElementById('w-high-2');
+  const circuitLampHalo = document.getElementById('circuit-lamp-halo');
+  const circuitLampBulb = document.getElementById('circuit-lamp-bulb');
+
+  // Telemetry badges
+  const statusCoil = document.getElementById('status-coil');
+  const statusContact = document.getElementById('status-contact');
+  const statusLamp = document.getElementById('status-lamp');
+
+  function setLux(val) {
+    luxSlider.value = val;
+    updateSimulation(val);
+  }
+
+  function updateSimulation(lux) {
+    const isDay = lux >= 50;
+    const isDusk = lux >= 35 && lux < 50;
+
+    // Reset preset buttons
+    btnDay.classList.remove('active-day');
+    btnDusk.classList.remove('active-dusk');
+    btnNight.classList.remove('active-night');
+
+    if (lux >= 60) {
+      luxDisplay.textContent = `${lux}%（白天陽光充足）`;
+      luxDisplay.style.color = '#d97706';
+      btnDay.classList.add('active-day');
+      sceneSky.setAttribute('fill', 'url(#skyDay)');
+      sceneStars.setAttribute('opacity', '0');
+      celestialBody.setAttribute('fill', '#fde047');
+      sunHalo.setAttribute('opacity', '0.4');
+      sunRays.setAttribute('opacity', '0.9');
+    } else if (lux >= 50) {
+      luxDisplay.textContent = `${lux}%（陰天微亮，仍高於門檻）`;
+      luxDisplay.style.color = '#0284c7';
+      sceneSky.setAttribute('fill', 'url(#skyDay)');
+      sceneStars.setAttribute('opacity', '0');
+      celestialBody.setAttribute('fill', '#fef08a');
+      sunHalo.setAttribute('opacity', '0.2');
+      sunRays.setAttribute('opacity', '0.45');
+    } else if (isDusk) {
+      luxDisplay.textContent = `${lux}%（黃昏天暗，低於啟動門檻）`;
+      luxDisplay.style.color = '#4338ca';
+      btnDusk.classList.add('active-dusk');
+      sceneSky.setAttribute('fill', 'url(#skyDusk)');
+      sceneStars.setAttribute('opacity', '0.35');
+      celestialBody.setAttribute('fill', '#fed7aa');
+      sunHalo.setAttribute('opacity', '0.15');
+      sunRays.setAttribute('opacity', '0');
+    } else {
+      luxDisplay.textContent = `${lux}%（夜晚黑暗）`;
+      luxDisplay.style.color = '#0f172a';
+      btnNight.classList.add('active-night');
+      sceneSky.setAttribute('fill', 'url(#skyNight)');
+      sceneStars.setAttribute('opacity', '0.95');
+      celestialBody.setAttribute('fill', '#f1f5f9');
+      sunHalo.setAttribute('opacity', '0.1');
+      sunRays.setAttribute('opacity', '0');
+    }
+
+    if (isDay) {
+      // Banner
+      bannerTitle.textContent = '☀️ 光線充足（光敏電阻阻值小）';
+      bannerSub.textContent = '控制線圈通電吸住接點 → 路燈自動熄滅';
+      bannerSub.setAttribute('fill', '#7dd3fc');
+
+      // Streetlight OFF
+      streetLightCone.setAttribute('opacity', '0');
+      streetBulb.setAttribute('fill', '#64748b');
+
+      // Low-voltage circuit ON
+      [wLow1, wLow2, wLow3].forEach(w => w.setAttribute('class', 'wire-low-on'));
+      ldrOhmText.textContent = '照光：電阻極小 (導通)';
+      ldrOhmText.setAttribute('fill', '#38bdf8');
+      magField.style.display = 'block';
+
+      // Armature pulled left to NC (348, 260)
+      armatureBlade.setAttribute('x2', '348');
+      armatureBlade.setAttribute('y2', '260');
+
+      // High-voltage circuit OFF
+      [wHigh1, wHigh2].forEach(w => w.setAttribute('class', 'wire-off'));
+      circuitLampHalo.setAttribute('opacity', '0');
+      circuitLampBulb.setAttribute('fill', '#334155');
+
+      // Telemetry
+      statusCoil.textContent = '通電（電磁鐵產生磁力）';
+      statusCoil.className = 'pill blue';
+      statusContact.textContent = '吸向左側 NC（路燈斷開）';
+      statusContact.className = 'pill amber';
+      statusLamp.textContent = '熄滅（節能待機中）';
+      statusLamp.className = 'pill gray';
+    } else {
+      // Banner
+      bannerTitle.textContent = '🌙 光線不足（光敏電阻阻值變大）';
+      bannerSub.textContent = '線圈斷電消磁、彈簧彈回 NO → 路燈自動點亮！';
+      bannerSub.setAttribute('fill', '#fde047');
+
+      // Streetlight ON
+      streetLightCone.setAttribute('opacity', '0.95');
+      streetBulb.setAttribute('fill', '#fef08a');
+
+      // Low-voltage circuit OFF
+      [wLow1, wLow2, wLow3].forEach(w => w.setAttribute('class', 'wire-off'));
+      ldrOhmText.textContent = '無光：電阻極大 (斷路)';
+      ldrOhmText.setAttribute('fill', '#94a3b8');
+      magField.style.display = 'none';
+
+      // Armature springs right to NO (398, 260)
+      armatureBlade.setAttribute('x2', '398');
+      armatureBlade.setAttribute('y2', '260');
+
+      // High-voltage circuit ON
+      [wHigh1, wHigh2].forEach(w => w.setAttribute('class', 'wire-high-on'));
+      circuitLampHalo.setAttribute('opacity', '0.85');
+      circuitLampBulb.setAttribute('fill', '#facc15');
+
+      // Telemetry
+      statusCoil.textContent = '斷電（線圈失去磁力）';
+      statusCoil.className = 'pill gray';
+      statusContact.textContent = '彈回右側 NO（接通路燈）';
+      statusContact.className = 'pill amber';
+      statusLamp.textContent = '亮起（AC 110V 供電中）';
+      statusLamp.className = 'pill red';
+    }
+  }
+
+  function openTab(evt, tabId) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    evt.currentTarget.classList.add('active');
+  }
+
+  function checkQuiz(choice) {
+    const fb = document.getElementById('quiz-feedback');
+    fb.style.display = 'block';
+    if (choice === 2) {
+      fb.innerHTML = '✅ <strong>答對了！</strong>線圈斷線就永遠沒有磁力，復歸彈簧會一直把金屬片拉在右側 <strong>NO 接點</strong>，所以路燈連白天都會亮著（這在工程上叫做「安全失效設計」，確保故障時夜晚不會摸黑發生危險）。';
+    } else {
+      fb.innerHTML = '❌ <strong>再想一下喔！</strong>觀察剖面圖：線圈沒電時，右邊的「復歸彈簧」會把金屬片彈向哪一個接點呢？答案是 <strong>B</strong> 喔！';
+    }
+  }
+
+  luxSlider.addEventListener('input', (e) => updateSimulation(Number(e.target.value)));
+  updateSimulation(85);
+</script>
+
+</body>
+</html>
